@@ -1,56 +1,103 @@
-name: Build and Deploy Production
+name: Build production Docker image
 
 on:
   push:
-    tags:
-      - 'v*.*.*'
+    branches: ['image/**']
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: aelf-block-explorer:sha-${{ github.sha }}
+  ARTIFACT: aelf-block-explorer-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
-  build-and-push-image:
-    runs-on: aelfscan-runner
-    permissions:
-      contents: read
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      artifact: ${{ steps.archive.outputs.artifact-id }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Create image tag
-        id: meta
-        uses: docker/metadata-action@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          images: ${{ secrets.REPOSITORY_REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPOSITORY }}/aelf-block-explorer
-          tags: |
-            type=ref,event=tag
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-        with:
-          version: latest
-      - name: Build and push
-        uses: docker/build-push-action@v6
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build the Linux image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
         with:
           context: .
-          push: true
           platforms: linux/amd64
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=aelfscan-web-production,version=2
-          cache-to: type=gha,scope=aelfscan-web-production,mode=max,version=2,ignore-error=true
-  dispatch:
-    runs-on: aelfscan-runner
-    needs: build-and-push-image
-    steps:
-      - name: Deploy
-        uses: actions/github-script@v6
+          load: true
+          tags: ${{ env.IMAGE }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - name: Verify the container and export a Docker archive
+        run: bash scripts/package-image.sh "$IMAGE" "$RUNNER_TEMP/handoff"
+      - name: Upload verified image for operations
+        id: archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          github-token: ${{ secrets.TOK }}
-          script: |
-            await github.rest.actions.createWorkflowDispatch({
-              owner: 'AelfScanProject',
-              repo: 'devops',
-              workflow_id: 'aelf-explorer-server-deploy.yaml',
-              ref: 'main',
-              inputs: {
-                env: 'production',
-                appName: 'aelf-explorer-web',
-                commit_sha: '${{ github.ref_name }}',
-              }
-            })
+          name: ${{ env.ARTIFACT }}
+          path: ${{ runner.temp }}/handoff/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag' && vars.PUBLISH_TO_GAR == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: mainnet-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REGISTRY: ${{ secrets.REGISTRY_HOST || format('{0}-docker.pkg.dev', secrets.REPOSITORY_REGION) }}
+      PROJECT: ${{ secrets.GCP_PROJECT_ID || secrets.PROJECT_ID }}
+      REPOSITORY: ${{ secrets.REPOSITORY }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+      - name: Check release inputs and load the tested image
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$REGISTRY" =~ ^[a-z0-9][a-z0-9-]*-docker\.pkg\.dev$ && -n "$PROJECT" && -n "$REPOSITORY" ]]
+          sha256sum --check SHA256SUMS
+          docker load -i image.tar.gz
+          test "$(docker image inspect "$IMAGE" --format '{{.Id}}')" = "$(cat image-id)"
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: ${{ env.PROJECT }}
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_PUBLISH_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 1800s
+          create_credentials_file: false
+          export_environment_variables: false
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+      - name: Push and verify the registry digest
+        shell: bash
+        run: |
+          target="$REGISTRY/$PROJECT/$REPOSITORY/aelf-block-explorer:$GITHUB_REF_NAME"
+          docker tag "$IMAGE" "$target"
+          docker push "$target" | tee "$RUNNER_TEMP/push.log"
+          digest=$(awk '$2 == "digest:" {print $3}' "$RUNNER_TEMP/push.log")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          remote=$(docker buildx imagetools inspect "$target" --format '{{.Manifest.Digest}}')
+          test "$remote" = "$digest"
+          echo "Verified aelf-block-explorer:$GITHUB_REF_NAME at $digest" >> "$GITHUB_STEP_SUMMARY"

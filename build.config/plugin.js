@@ -1,4 +1,4 @@
-const { NODE_ENV } = process.env;
+const { NODE_ENV, SKIP_SENTRY_BUILD } = process.env;
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { withSentryConfig } = require('@sentry/nextjs');
@@ -14,5 +14,8 @@ const sentryWebpackPluginOptions = {
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 module.exports = [
-  (nextConfig) => (NODE_ENV === 'development' ? nextConfig : withSentryConfig(nextConfig, sentryWebpackPluginOptions)),
+  (nextConfig) =>
+    NODE_ENV === 'development' || SKIP_SENTRY_BUILD === '1'
+      ? nextConfig
+      : withSentryConfig(nextConfig, sentryWebpackPluginOptions),
 ];
