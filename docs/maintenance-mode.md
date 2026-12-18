@@ -32,9 +32,9 @@ Static resources, `/api` and existing proxy paths pass through using exact path-
 
 Push an `image/**` branch or a `v*.*.*` tag to build a linux/amd64 image on GitHub-hosted Ubuntu. Manual runs are available once the workflow is on the default branch. Branch builds only deliver an archive. Avoid `release/*`, which triggers testnet. Operations selects the revision and deployment time. GitHub does not trigger deployment.
 
-从运行页面下载 `aelf-block-explorer-<SHA>-<run>-<attempt>` artifact（保留 7 天），解压后核对提交和模式，再在 Linux 上执行下列命令。SHA256SUMS 校验传输文件，image-id 校验本地加载的镜像。镜像以非 root 用户监听 3000 端口。维护开启时，流水线在禁用外部网络的容器内用故障上游验证维护响应和静态资源，结果见 verification.json。关闭维护时只验证启动和静态资源，正常应用还需传入原有环境配置并验收。
+从运行页面下载 `aelf-block-explorer-<SHA>-<run>-<attempt>` artifact。有效期遵循仓库的 Actions 保留策略（当前为 3 天），请在到期前保存副本。解压后核对提交和模式，再在 Linux 上执行下列命令。SHA256SUMS 校验传输文件，image-id 校验本地加载的镜像。镜像以非 root 用户监听 3000 端口。维护开启时，流水线在禁用外部网络的容器内用故障上游验证维护响应和静态资源，结果见 verification.json。关闭维护时只验证启动和静态资源，正常应用还需传入原有环境配置并验收。
 
-Download the `aelf-block-explorer-<SHA>-<run>-<attempt>` artifact within seven days. Extract it, confirm the revision and mode, and run the following on Linux. SHA256SUMS verifies the files and image-id verifies the loaded image. The non-root container listens on port 3000. Maintenance builds run offline HTTP checks with a failing upstream and record verification.json. Normal builds check startup and a static asset only. Supply the usual runtime settings and verify normal pages separately.
+Download and archive the `aelf-block-explorer-<SHA>-<run>-<attempt>` artifact before it expires under the repository's Actions retention policy (currently three days). Extract it, confirm the revision and mode, and run the following on Linux. SHA256SUMS verifies the files and image-id verifies the loaded image. The non-root container listens on port 3000. Maintenance builds run offline HTTP checks with a failing upstream and record verification.json. Normal builds check startup and a static asset only. Supply the usual runtime settings and verify normal pages separately.
 
 ```sh
 set -eu

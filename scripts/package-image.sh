@@ -53,7 +53,9 @@ esac
 cd "$out"
 printf '%s\n' "$image" > image-ref
 printf 'revision=%s\nplatform=linux/amd64\nmaintenance=%s\n' "$revision" "$maintenance" > metadata.txt
-sha256sum image.tar.gz image-id image-ref metadata.txt > SHA256SUMS
+files=(image.tar.gz image-id image-ref metadata.txt)
+if [[ "$maintenance" == true ]]; then files+=(verification.json); fi
+sha256sum "${files[@]}" > SHA256SUMS
 sha256sum --check SHA256SUMS
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   printf 'Verified Docker image `%s` (linux/amd64, maintenance=%s)\n\n' "$image" "$maintenance" >> "$GITHUB_STEP_SUMMARY"

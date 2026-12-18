@@ -18,7 +18,11 @@ async function upstreamRequests() {
 }
 
 async function verifyPage(path, options = {}) {
-  const response = await fetch(new URL(path, base), { ...options, signal: AbortSignal.timeout(10000) });
+  const response = await fetch(new URL(path, base), {
+    ...options,
+    redirect: 'manual',
+    signal: AbortSignal.timeout(10000),
+  });
   const html = await response.text();
   assert.equal(response.status, 503, path);
   assert.match(response.headers.get('content-type'), /text\/html/, path);
@@ -57,7 +61,7 @@ try {
     headers: { RSC: '1', 'Next-Router-Prefetch': '1', Accept: 'text/x-component' },
   });
   for (const path of ['/image/aelfscan.svg', '/favicon.ico', '/fonts/Geist.woff2']) {
-    const response = await fetch(new URL(path, base), { signal: AbortSignal.timeout(10000) });
+    const response = await fetch(new URL(path, base), { redirect: 'manual', signal: AbortSignal.timeout(10000) });
     assert.equal(response.status, 200, path);
     await response.arrayBuffer();
     checks.push({ path, status: response.status });
