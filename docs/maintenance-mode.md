@@ -26,9 +26,32 @@ Static resources, `/api` and existing proxy paths pass through using exact path-
 
 `maintenanceConfig.enabled` defaults to `true`. Changing the announcement or setting it to `false` requires rebuilding and deploying. Confirm backend data recovery before publishing with the switch off. To roll back the maintenance release, redeploy a verified previous image. Do not edit generated build output.
 
-生产发布仍由 `v*.*.*` tag 触发。已知上次生产 run 的下游 dispatch 报 `Bad credentials`，必须先修复 `TOK` 的访问权限，再核实 devops 部署结果。发布前还必须核对健康探针：如果探针要求 `/` 返回 200，本次 503 会影响 ready 状态，应使用部署侧已核实的健康探针。不能将“镜像构建成功”当作“线上部署成功”。
+## 镜像交付 / Docker image handoff
 
-Production deployment still starts from a `v*.*.*` tag. The last known production run failed during downstream dispatch with `Bad credentials`; repair `TOK` access and verify the devops deployment result. Check readiness probes before deployment: a probe requiring HTTP 200 from `/` would fail under maintenance. Use a health probe verified against the actual deployment. A successful image build does not confirm a successful deployment.
+推送 `image/**` 分支或 `v*.*.*` tag 会在 GitHub 托管的 Ubuntu 上构建 linux/amd64 镜像。工作流进入默认分支后也可手动运行。分支构建仅交付镜像包，不使用测试网的 `release/*` 分支。GitHub 不会触发部署，运维按提交 SHA 选择镜像和部署时间。
+
+Push an `image/**` branch or a `v*.*.*` tag to build a linux/amd64 image on GitHub-hosted Ubuntu. Manual runs are available once the workflow is on the default branch. Branch builds only deliver an archive. Avoid `release/*`, which triggers testnet. Operations selects the revision and deployment time. GitHub does not trigger deployment.
+
+从运行页面下载 `aelf-block-explorer-<SHA>-<run>-<attempt>` artifact。有效期遵循仓库的 Actions 保留策略（当前为 3 天），请在到期前保存副本。解压后核对提交和模式，再在 Linux 上执行下列命令。SHA256SUMS 校验传输文件，image-id 校验本地加载的镜像。镜像以非 root 用户监听 3000 端口。维护开启时，流水线在禁用外部网络的容器内用故障上游验证维护响应和静态资源，结果见 verification.json。关闭维护时只验证启动和静态资源，正常应用还需传入原有环境配置并验收。
+
+Download and archive the `aelf-block-explorer-<SHA>-<run>-<attempt>` artifact before it expires under the repository's Actions retention policy (currently three days). Extract it, confirm the revision and mode, and run the following on Linux. SHA256SUMS verifies the files and image-id verifies the loaded image. The non-root container listens on port 3000. Maintenance builds run offline HTTP checks with a failing upstream and record verification.json. Normal builds check startup and a static asset only. Supply the usual runtime settings and verify normal pages separately.
+
+```sh
+set -eu
+sha256sum --check SHA256SUMS
+cat metadata.txt
+docker load -i image.tar.gz
+test "$(docker image inspect --format '{{.Id}}' "$(cat image-ref)")" = "$(cat image-id)"
+docker run --rm -p 127.0.0.1:3000:3000 "$(cat image-ref)"
+```
+
+可选推送：在仓库或组织设置变量 `PUBLISH_TO_GAR=true` 后，正式版本 tag（如 `v2.0.9`）才会进入 `mainnet-release` 环境。需配置 `GCP_WIF_PROVIDER`、`GCP_PUBLISH_SERVICE_ACCOUNT`、`REPOSITORY`、`REGISTRY_HOST` 和 `GCP_PROJECT_ID`，后两项可沿用 `REPOSITORY_REGION` 和 `PROJECT_ID`。GCP 侧须限制可信仓库与正式版本来源，并允许目标仓库写入。登录后推送已经验收的镜像，回读并核对 registry digest。推送失败时仍可下载镜像包。
+
+Optional push: set the repository or organization variable `PUBLISH_TO_GAR=true` to publish release tags such as `v2.0.9` through the `mainnet-release` environment. Configure `GCP_WIF_PROVIDER`, `GCP_PUBLISH_SERVICE_ACCOUNT`, `REPOSITORY`, `REGISTRY_HOST` and `GCP_PROJECT_ID`. The last two fall back to `REPOSITORY_REGION` and `PROJECT_ID`. Restrict GCP trust to the intended repository and release refs, with write access to the target registry repository. The job pushes the tested image and verifies the registry digest. The archive remains available if publication fails.
+
+部署前核实探针与网关配置。维护期间首页预期返回 503，可用容器内的 `/image/aelfscan.svg` 验证 HTTP 200。应透传维护正文和响应头，保留原有 API 代理。上线后用首页和深链接验收，必要时重新部署已验证的上一镜像。
+
+Check probes and gateway settings before rollout. The home page returns 503 during maintenance. The container serves `/image/aelfscan.svg` with HTTP 200. Preserve the maintenance body, headers and existing API proxies. Check the home page and deep links after rollout and redeploy the previous verified image if needed.
 
 ## 本地验证 / Local verification
 

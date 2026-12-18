@@ -1,0 +1,17 @@
+.git
+.github
+.husky
+.sentryclirc
+.env*
+.npmrc
+*.pem
+gha-creds-*.json
+node_modules
+.next
+.test-build
+*.tsbuildinfo
+*.log
+coverage
+out
+*.tar
+*.tar.gz
