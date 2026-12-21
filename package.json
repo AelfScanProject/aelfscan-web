@@ -8,7 +8,7 @@
     "build": "NODE_ENV=production NEXT_PUBLIC_APP_ENV=production next build",
     "start": "next start",
     "lint": "next lint",
-    "test:maintenance": "tsc --project tests/tsconfig.json && node --test tests/maintenance.test.cjs",
+    "test:maintenance": "tsc --project tests/tsconfig.json && node --test tests/maintenance.test.cjs tests/lookup.test.mjs",
     "verify:maintenance": "node scripts/verify-maintenance.mjs",
     "release": "release-it"
   },

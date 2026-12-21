@@ -1,30 +1,24 @@
-# 静态维护模式 / Static maintenance mode
+# 数据恢复期间的查询与维护 / Lookup and maintenance during recovery
 
-## 目的与范围 / Purpose and scope
+## 运行模式 / Modes
 
-数据恢复期间，所有浏览器页面入口显示独立维护页，包括首页、地址、交易、NFT 和未知深链接。维护页不渲染正常应用，不调用 CMS、数据 API、钱包或实时连接。不修改后端数据、不更改 API 响应，也不修复发布凭据。
+配置在 `src/maintenance/config.ts`，切换后需重新构建并部署。默认 `enabled=true`、`nodeLookup=true`。首页、链首页、`/{AELF|tDVV}/tx/{交易 ID}` 和 `/{AELF|tDVV}/block/{高度或哈希}` 对普通页面请求返回 200。地址、资产、NFT 及其他未开放页面保留 503 和查询入口。静态资源与 API 继续按原路径放行。
 
-During data recovery, every browser page entry shows an independent maintenance page, including the home page, addresses, transactions, NFTs and unknown deep links. It does not render the normal application or call CMS, data APIs, wallets or live connections. This change does not modify backend data, API responses or deployment credentials.
+Configure `src/maintenance/config.ts` and rebuild and deploy after changes. With both `enabled` and `nodeLookup` true, normal requests to the home page, chain home, `/{AELF|tDVV}/tx/{ID}` and `/{AELF|tDVV}/block/{height or hash}` receive HTTP 200. Addresses, assets, NFTs and other unavailable pages retain HTTP 503 with a link to search. Static and API routes pass through.
 
-## 实现与取舍 / Implementation and tradeoffs
+回退时优先重新部署经验证的纯维护镜像，或保持 `enabled=true` 并关闭 `nodeLookup`。纯维护页无脚本，返回 503 和 Retry-After。只有在后端数据验收后才将 `enabled` 设为 false 恢复完整应用。两种恢复期页面均禁止缓存。
 
-采用现有 Next.js middleware 的提前返回机制，避免 RootLayout 和子页面在维护期间执行。配置位于 `src/maintenance/config.ts`，HTML 展示位于 `src/maintenance/page.ts`，路由和响应头由 `src/middleware.ts` 负责。不新增服务或运行时依赖；请求处理没有外部 I/O，也不记录用户地址或交易标识。若平台出现异常，沿用 Next.js 的异常日志；本功能没有独立的异步任务或 Trace ID 体系。
+For rollback, redeploy the verified maintenance-only image or disable `nodeLookup` with `enabled=true`. The static maintenance page uses no scripts and returns 503 with Retry-After. Set `enabled=false` only after validating backend recovery. Both recovery modes prevent caching.
 
-The existing Next.js middleware returns early, before RootLayout or child pages execute. Configuration lives in `src/maintenance/config.ts`, HTML presentation in `src/maintenance/page.ts`, and routing and response headers in `src/middleware.ts`. No service or runtime dependency is added. Request handling has no external I/O and does not log addresses or transaction identifiers. Platform exceptions use existing Next.js logging; this feature has no separate background tasks or trace ID system.
+## 只读查询 / Read-only lookup
 
-页面使用英文文案、现有本地 Logo、内联 CSS/SVG，无 JavaScript 或第三方字体。返回 HTTP 503、`Cache-Control: no-store` 和 `Retry-After: 300`；300 秒只表示建议重试间隔，不是恢复时间承诺。HEAD 返回相同状态与响应头、空正文。RSC 请求也返回 503；当前 Next.js 客户端会对非成功或非 Flight 响应回退到整页导航。
+Middleware 直接返回独立 HTML。浏览器使用 `public/lookup` 的本地模块，仅向所选链配置的公共节点发送无凭据 GET 请求，节点可见请求的高度或哈希。页面不加载 CMS、索引服务、钱包或实时连接。首页按需读取链状态和不可逆区块，刷新按钮更新数据。单次请求 8.5 秒超时。错误以 `[node-lookup]` 和链标识记录到浏览器控制台，不记录查询值。
 
-The page uses English copy, the existing local logo, inline CSS/SVG, and no JavaScript or third-party fonts. It returns HTTP 503, `Cache-Control: no-store` and `Retry-After: 300`. The 300 seconds is a suggested retry interval, not a recovery estimate. HEAD returns the same status and headers without a body. RSC requests also receive 503; the current Next.js client falls back to a full navigation for unsuccessful or non-Flight responses.
+Middleware serves independent HTML. Local modules under `public/lookup` send credential-free GET requests to the selected public node, which can see the requested height or hash. The page skips the CMS, indexer, wallet and live connections. Opening or refreshing the home page reads chain status and the last irreversible block. Each request times out after 8.5 seconds. Console errors include `[node-lookup]` and the chain ID without the query.
 
-静态资源、`/api` 及已有代理路径按路径段精确放行，不使用“含点号就放行”的规则。关闭维护后，普通路由继续正常处理，只有原有 `/nft` 和 `/nftItem` 入口转发到 `/pluginsPage`。维护页不会主动替换已打开的旧页面，也不能清除已有 CDN 缓存。
+数字高度直接查区块。64 位十六进制哈希先查交易，节点返回 NOTEXISTED 再查区块。交易执行结果与不可逆状态分开显示。已上链回执需与按高度查询的区块哈希及交易列表匹配。不可逆状态依据所选节点的不可逆高度，同高度额外比对哈希。节点未找到记录、超时或数据不一致无法证明交易失败。
 
-Static resources, `/api` and existing proxy paths pass through using exact path-segment matching, not a blanket file-extension rule. With maintenance disabled, normal routing resumes and only the original `/nft` and `/nftItem` entries rewrite to `/pluginsPage`. The maintenance page cannot proactively replace already-open pages or remove existing CDN caches.
-
-## 开关、上线与恢复 / Switch, deployment and recovery
-
-`maintenanceConfig.enabled` 默认 `true`。修改公告正文或将其设为 `false` 后，都需要重新构建、发布。恢复前确认后端数据验收通过，再关闭开关发布；若需回退维护版本，可重新部署已确认的原镜像。不要通过修改编译产物恢复。
-
-`maintenanceConfig.enabled` defaults to `true`. Changing the announcement or setting it to `false` requires rebuilding and deploying. Confirm backend data recovery before publishing with the switch off. To roll back the maintenance release, redeploy a verified previous image. Do not edit generated build output.
+Heights resolve directly. A 64-digit hex hash resolves as a transaction first and as a block on NOTEXISTED. Execution and finality are separate. Mined receipts must match the block hash and transaction list at the reported height. Finality uses the selected node’s irreversible height with an additional hash check at that height. Missing records, timeouts and inconsistent responses do not establish execution failure.
 
 ## 镜像交付 / Docker image handoff
 
@@ -49,9 +43,9 @@ docker run --rm -p 127.0.0.1:3000:3000 "$(cat image-ref)"
 
 Optional push: set the repository or organization variable `PUBLISH_TO_GAR=true` to publish release tags such as `v2.0.9` through the `mainnet-release` environment. Configure `GCP_WIF_PROVIDER`, `GCP_PUBLISH_SERVICE_ACCOUNT`, `REPOSITORY`, `REGISTRY_HOST` and `GCP_PROJECT_ID`. The last two fall back to `REPOSITORY_REGION` and `PROJECT_ID`. Restrict GCP trust to the intended repository and release refs, with write access to the target registry repository. The job pushes the tested image and verifies the registry digest. The archive remains available if publication fails.
 
-部署前核实探针与网关配置。维护期间首页预期返回 503，可用容器内的 `/image/aelfscan.svg` 验证 HTTP 200。应透传维护正文和响应头，保留原有 API 代理。上线后用首页和深链接验收，必要时重新部署已验证的上一镜像。
+部署前核实探针与网关配置。仅在纯维护模式下首页预期返回 503，可用容器内的 `/image/aelfscan.svg` 验证 HTTP 200。应透传维护正文和响应头，保留原有 API 代理。上线后用首页和深链接验收，必要时重新部署已验证的上一镜像。
 
-Check probes and gateway settings before rollout. The home page returns 503 during maintenance. The container serves `/image/aelfscan.svg` with HTTP 200. Preserve the maintenance body, headers and existing API proxies. Check the home page and deep links after rollout and redeploy the previous verified image if needed.
+Check probes and gateway settings before rollout. Only the maintenance-only home page returns 503. The container serves `/image/aelfscan.svg` with HTTP 200. Preserve the maintenance body, headers and existing API proxies. Check the home page and deep links after rollout and redeploy the previous verified image if needed.
 
 ## 本地验证 / Local verification
 
@@ -80,9 +74,9 @@ HOSTNAME=127.0.0.1 PORT=3217 NEXT_PUBLIC_CMS_URL=http://127.0.0.1:3218 NEXT_PUBL
 ```
 
 ```sh
-yarn verify:maintenance http://127.0.0.1:3217 http://127.0.0.1:3218
+yarn verify:maintenance http://127.0.0.1:3217 http://127.0.0.1:3218 true
 ```
 
-浏览器验收还需覆盖桌面与窄屏、直接打开交易/地址链接、刷新按钮保留当前 URL，以及 Network 中没有 CMS、API、Socket 或第三方请求。HTTP 503 是维护状态的预期结果。
+纯维护版将最后一个参数改为 false。HTTP 验收在禁网容器内检查路由、脚本及静态文件。另在可联网的浏览器中检查主侧链、区块高度、两类哈希、详情链接和移动端。上线后核实网关允许查询资源及节点连接，且不拦截 503 正文。
 
-Browser acceptance also covers desktop and narrow screens, direct transaction/address links, the reload link preserving the current URL, and no CMS, API, socket or third-party requests in the network panel. HTTP 503 is the expected maintenance response.
+Pass false as the last argument for maintenance-only builds. Offline HTTP checks cover routes, scripts and assets. In a connected browser verify both networks, heights, both hash types, deep links and mobile layouts. Check that the gateway allows assets and node connections and preserves 503 bodies after rollout.

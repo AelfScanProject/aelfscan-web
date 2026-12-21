@@ -41,10 +41,12 @@ docker exec "$container" node -e '
 '
 
 maintenance=$(sed -nE 's/^[[:space:]]*enabled: (true|false),[[:space:]]*$/\1/p' src/maintenance/config.ts)
+lookup=$(sed -nE 's/^[[:space:]]*nodeLookup: (true|false),[[:space:]]*$/\1/p' src/maintenance/config.ts)
+[[ "$lookup" == true || "$lookup" == false ]]
 case "$maintenance" in
   true)
     docker exec "$container" node /validation/verify-maintenance.mjs \
-      http://127.0.0.1:3000 http://127.0.0.1:3218 | tee "$out/verification.json"
+      http://127.0.0.1:3000 http://127.0.0.1:3218 "$lookup" | tee "$out/verification.json"
     ;;
   false) echo 'Normal mode: verified static asset and container startup only.' ;;
   *) echo 'Unrecognized maintenance flag' >&2; exit 1 ;;
@@ -54,6 +56,7 @@ cd "$out"
 printf '%s\n' "$image" > image-ref
 printf 'revision=%s\nplatform=linux/amd64\nmaintenance=%s\n' "$revision" "$maintenance" > metadata.txt
 files=(image.tar.gz image-id image-ref metadata.txt)
+printf 'nodeLookup=%s\n' "$lookup" >> metadata.txt
 if [[ "$maintenance" == true ]]; then files+=(verification.json); fi
 sha256sum "${files[@]}" > SHA256SUMS
 sha256sum --check SHA256SUMS

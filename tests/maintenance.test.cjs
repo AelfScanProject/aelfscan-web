@@ -5,7 +5,40 @@ const { middleware } = require('../.test-build/middleware');
 
 const request = (path, options) => new NextRequest(new URL(path, 'http://localhost:3217'), options);
 
-test('all page entry points show an uncached, independent maintenance page', async () => {
+test('only supported HTML pages serve isolated node lookup during recovery', async () => {
+  for (const path of [
+    '/',
+    '/AELF',
+    '/tDVV',
+    '/AELF/tx/' + 'a'.repeat(64),
+    '/tDVV/block/123',
+    '/AELF/block/' + 'b'.repeat(64),
+  ]) {
+    const response = middleware(request(path));
+    assert.equal(response.status, 200, path);
+    assert.match(
+      response.headers.get('content-security-policy'),
+      /connect-src https:\/\/aelf-public-node.aelf.io https:\/\/tdvv-public-node.aelf.io;/,
+    );
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    const html = await response.text();
+    assert.match(html, /\/lookup\/app.mjs/);
+    assert.doesNotMatch(html, /__NEXT_DATA__|_next\/static|<iframe/);
+  }
+  assert.equal(await middleware(request('/', { method: 'HEAD' })).text(), '');
+  assert.equal(middleware(request('/AELF/block/9007199254740992')).status, 503);
+  for (const path of ['/AELF/address/foo', '/tDVV/tx/bad', '/AELF/block/0', '/other/block/12', '/lookup/other.js']) {
+    assert.equal(middleware(request(path)).status, 503);
+  }
+});
+
+test('pure maintenance still covers all page entry points when lookup is off', async (t) => {
+  const { maintenanceConfig } = require('../.test-build/maintenance/config');
+  const previous = maintenanceConfig.nodeLookup;
+  t.after(() => {
+    maintenanceConfig.nodeLookup = previous;
+  });
+  maintenanceConfig.nodeLookup = false;
   const paths = [
     '/',
     '/AELF',
@@ -45,7 +78,7 @@ test('RSC, prefetch and page POST requests cannot reach normal application rende
     { headers: { RSC: '1', 'Next-Router-Prefetch': '1', Accept: 'text/x-component' } },
     { method: 'POST' },
   ]) {
-    const response = middleware(request('/AELF/tx/sample?_rsc=sample', options));
+    const response = middleware(request('/AELF?_rsc=sample', options));
     assert.equal(response.status, 503);
     assert.equal(response.headers.get('x-middleware-next'), null);
   }
@@ -58,6 +91,9 @@ test('API, proxy and static asset paths keep their existing routing', () => {
     '/_next/static/chunks/app.js',
     '/_next/image?url=test',
     '/image/aelfscan.svg',
+    '/lookup/app.mjs',
+    '/lookup/node.mjs',
+    '/lookup/style.css',
     '/fonts/Geist.woff2',
     '/favicon.ico',
     '/next.svg',

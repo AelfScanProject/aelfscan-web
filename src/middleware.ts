@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { maintenanceConfig } from './maintenance/config';
 import { maintenanceHtml } from './maintenance/page';
+import { lookupResponse, lookupAssets } from './maintenance/lookup';
 
 const passthroughPrefixes = [
   '/api',
@@ -25,6 +26,12 @@ export function middleware(request: NextRequest) {
     publicFiles.has(pathname) || passthroughPrefixes.some((prefix) => matchesPrefix(pathname, prefix));
 
   if (maintenanceConfig.enabled && !passthrough) {
+    if (maintenanceConfig.nodeLookup) {
+      if (lookupAssets.has(pathname)) return NextResponse.next();
+      const lookup = lookupResponse(request);
+      if (lookup) return lookup;
+    }
+
     return new NextResponse(request.method === 'HEAD' ? null : maintenanceHtml, {
       status: 503,
       headers: {

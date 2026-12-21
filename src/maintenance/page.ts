@@ -103,7 +103,8 @@ export const maintenanceHtml = `<!doctype html>
           </div>
           <p class="eyebrow">SERVICE NOTICE</p>
           <h1 id="maintenance-title">${escapeHtml(maintenanceConfig.title)}</h1>
-          <p class="description">${escapeHtml(maintenanceConfig.description)}</p>
+          <p class="description">${escapeHtml(maintenanceConfig.nodeLookup ? 'This page is unavailable during data recovery. You can still look up blocks and transactions.' : maintenanceConfig.description)}</p>
+          ${maintenanceConfig.nodeLookup ? '<p><a href="/">Search blocks and transactions</a></p>' : ''}
           <div class="status"><span class="status-dot" aria-hidden="true"></span>${escapeHtml(maintenanceConfig.status)}</div>
           <p class="caution">${escapeHtml(maintenanceConfig.caution)}</p>
           <a class="reload" href="">

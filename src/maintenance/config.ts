@@ -1,5 +1,10 @@
 export const maintenanceConfig = {
   enabled: true,
+  nodeLookup: true,
+  nodes: {
+    AELF: 'https://aelf-public-node.aelf.io',
+    tDVV: 'https://tdvv-public-node.aelf.io',
+  },
   retryAfterSeconds: 300,
   title: 'AelfScan is temporarily unavailable',
   description: 'We are restoring our data services. Blockchain explorer queries are temporarily unavailable.',
