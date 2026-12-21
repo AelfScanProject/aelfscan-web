@@ -9,6 +9,8 @@ gha-creds-*.json
 node_modules
 .next
 .test-build
+src/maintenance/events.cjs
+public/lookup/receipt.mjs
 *.tsbuildinfo
 *.log
 coverage

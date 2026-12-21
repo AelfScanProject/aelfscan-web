@@ -20,6 +20,16 @@ Middleware serves independent HTML. Local modules under `public/lookup` send cre
 
 Heights resolve directly. A 64-digit hex hash resolves as a transaction first and as a block on NOTEXISTED. Execution and finality are separate. Mined receipts must match the block hash and transaction list at the reported height. Finality uses the selected node’s irreversible height with an additional hash check at that height. Missing records, timeouts and inconsistent responses do not establish execution failure.
 
+## 转账与手续费 / Transfers and fees
+
+浏览器从所选链的 MultiToken 合约回执解码事件。交易状态为 MINED 时，每条 Transferred 事件对应一笔转账。调用方与合约地址独立展示。单独的 Transfer 或 TransferFrom 参数只表示请求。手续费按 TransactionFeeCharged 事件的币种与实际付款人累加，缺少事件不代表零费用。参数和原始日志可展开查看。
+
+The browser decodes events from the selected chain's MultiToken contract. Each Transferred event in a MINED transaction represents a transfer. The caller and contract address appear separately. Transfer and TransferFrom inputs alone describe a request. TransactionFeeCharged amounts are grouped by symbol and payer. Missing events do not establish zero fees. Expand Parameters and Logs to inspect the raw data.
+
+`src/maintenance/tokens.mjs` 按链配置合约地址与已核实精度。两链 ELF 使用 8 位，tDVV USDT 使用 6 位。未配置的资产标记为 raw units 并保留原始整数。使用 `yarn build` 或 `yarn test:maintenance` 自动生成浏览器解码模块，直接调用 Next.js 前需先运行 `yarn build:receipt`。
+
+`src/maintenance/tokens.mjs` configures verified contracts and decimals per chain. ELF uses eight decimals on both networks and USDT uses six on tDVV. Other assets retain the exact integer marked as raw units. Both `yarn build` and `yarn test:maintenance` generate the browser decoder. Run `yarn build:receipt` before invoking Next.js directly.
+
 ## 镜像交付 / Docker image handoff
 
 推送 `image/**` 分支或 `v*.*.*` tag 会在 GitHub 托管的 Ubuntu 上构建 linux/amd64 镜像。工作流进入默认分支后也可手动运行。分支构建仅交付镜像包，不使用测试网的 `release/*` 分支。GitHub 不会触发部署，运维按提交 SHA 选择镜像和部署时间。

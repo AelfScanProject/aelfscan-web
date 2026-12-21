@@ -6,7 +6,12 @@ import Block from '@ant-design/icons-svg/lib/asn/BlockOutlined';
 import Shield from '@ant-design/icons-svg/lib/asn/SafetyCertificateOutlined';
 import { maintenanceConfig } from './config';
 
-export const lookupAssets = new Set(['/lookup/app.mjs', '/lookup/node.mjs', '/lookup/style.css']);
+export const lookupAssets = new Set([
+  '/lookup/app.mjs',
+  '/lookup/node.mjs',
+  '/lookup/receipt.mjs',
+  '/lookup/style.css',
+]);
 const route = /^\/(?:AELF|tDVV)(?:\/(?:tx\/[a-f0-9A-F]{64}|block\/(?:[a-f0-9A-F]{64}|[1-9]\d{0,15})))?\/?$/;
 const { nodes } = maintenanceConfig;
 const icon = ({ icon }: typeof Search) => {

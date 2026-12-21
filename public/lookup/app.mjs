@@ -56,14 +56,67 @@ function showBlock(block, home) {
   more.onclick = page;
   page();
 }
-function showReceipt(tx, block) {
+function rawData(label, data) {
+  const section = element('details');
+  const body = element('pre');
+  section.append(element('summary', label), body);
+  section.ontoggle = () => {
+    if (section.open && !body.textContent)
+      body.textContent = typeof data === 'string' ? data : JSON.stringify(data ?? null, null, 2);
+  };
+  return section;
+}
+
+function showTransfer(info, formatAmount, requested = false) {
+  const list = element('dl', null, 'transfer');
+  list.append(
+    ...row(requested ? 'Requested amount' : 'Amount', element('strong', formatAmount(info, network))),
+    ...row('Sender', info.from),
+    ...row('Recipient', info.to),
+  );
+  if (info.memo) list.append(...row('Memo', element('bdi', info.memo)));
+  return list;
+}
+
+async function showFunds(tx, section) {
+  try {
+    const { summarize, formatAmount } = await import('./receipt.mjs');
+    const { transfers, fees, requested, warnings } = summarize(tx, network);
+    section.replaceChildren();
+    if (transfers.length) {
+      section.append(element('h3', 'Token transfers (' + transfers.length + ')'));
+      for (const entry of transfers) section.append(showTransfer(entry, formatAmount));
+    } else if (requested) {
+      section.append(
+        element('h3', 'Transfer request'),
+        element('p', 'No completed transfer was verified from the receipt.'),
+        showTransfer(requested, formatAmount, true),
+      );
+    }
+    for (const message of warnings) section.append(element('p', message, 'failure'));
+    const costs = element('dl');
+    if (!fees.length) costs.append(...row('Transaction fee', 'No verified fee event in this receipt'));
+    for (const fee of fees)
+      costs.append(...row('Transaction fee', formatAmount(fee, network)), ...row('Fee payer', fee.payer ?? 'Unknown'));
+    section.append(costs);
+  } catch (error) {
+    console.warn('[receipt]', network, error.name);
+    section.textContent = 'Unable to decode transfers and fees. Raw data is available below.';
+  }
+}
+function showReceipt(tx, block, finality) {
   const dl = element('dl');
   const status = element(
     'span',
     tx.Status,
     tx.Status === 'MINED' ? 'success' : tx.Status === 'FAILED' ? 'failure' : '',
   );
-  dl.append(...row('Transaction ID', tx.TransactionId), ...row('Execution status', status));
+  const execution = element('dl');
+  execution.append(
+    ...row('Execution status', status),
+    ...row('Finality', element('span', finality, finality === 'Irreversible' ? 'success' : '')),
+  );
+  dl.append(...row('Transaction ID', tx.TransactionId));
   if (block)
     dl.append(
       ...row('Block', link('block', block.Header.Height)),
@@ -72,11 +125,21 @@ function showReceipt(tx, block) {
     );
   if (tx.Transaction)
     dl.append(
-      ...row('From', tx.Transaction.From),
-      ...row('To', tx.Transaction.To),
+      ...row('Caller', tx.Transaction.From),
+      ...row('Contract address', tx.Transaction.To),
       ...row('Method', tx.Transaction.MethodName),
     );
-  result.replaceChildren(element('h2', 'Transaction details'), dl);
+  const funds = element('section', 'Reading receipt...');
+  result.replaceChildren(
+    element('h2', 'Transaction details'),
+    execution,
+    funds,
+    element('h3', 'Transaction overview'),
+    dl,
+    rawData('Parameters', tx.Transaction?.Params),
+    rawData('Logs (' + (tx.Logs?.length ?? 0) + ')', tx.Logs),
+  );
+  void showFunds(tx, funds);
 }
 function stat(selector, height) {
   const a = $(selector);
@@ -112,11 +175,11 @@ async function run(query, push = false) {
       signal,
     );
     if (signal.aborted) return;
-    if (receipt) showReceipt(receipt, block);
+    if (receipt) showReceipt(receipt, block, finality);
     else showBlock(block, !query);
     if (query) {
-      const dl = $('dl');
-      dl.append(...row('Finality', element('span', finality, finality === 'Irreversible' ? 'success' : '')));
+      if (!receipt)
+        $('dl').append(...row('Finality', element('span', finality, finality === 'Irreversible' ? 'success' : '')));
       const url = path(receipt ? 'tx' : 'block', query.value);
       if (push && location.pathname !== url) history.pushState(null, '', url);
     }

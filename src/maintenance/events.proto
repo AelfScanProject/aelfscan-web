@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+// MultiToken event field numbers. Each Indexed item contains a partial message.
+message Address { bytes value = 1; }
+message Transferred {
+  Address from = 1;
+  Address to = 2;
+  string symbol = 3;
+  int64 amount = 4;
+  string memo = 5;
+}
+message TransactionFeeCharged {
+  string symbol = 1;
+  int64 amount = 2;
+  Address charging_address = 3;
+}

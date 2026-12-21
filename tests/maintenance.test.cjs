@@ -93,6 +93,7 @@ test('API, proxy and static asset paths keep their existing routing', () => {
     '/image/aelfscan.svg',
     '/lookup/app.mjs',
     '/lookup/node.mjs',
+    '/lookup/receipt.mjs',
     '/lookup/style.css',
     '/fonts/Geist.woff2',
     '/favicon.ico',

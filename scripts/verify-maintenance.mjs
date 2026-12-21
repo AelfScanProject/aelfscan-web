@@ -76,6 +76,7 @@ try {
     ? [
         '/lookup/app.mjs',
         '/lookup/node.mjs',
+        '/lookup/receipt.mjs',
         '/lookup/style.css',
         '/image/mianChainLogo.svg',
         '/image/dappChainLogo.svg',

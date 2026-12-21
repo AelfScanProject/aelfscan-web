@@ -8,6 +8,8 @@
 # testing
 /coverage
 /.test-build/
+/src/maintenance/events.cjs
+/public/lookup/receipt.mjs
 
 # next.js
 /.next/
