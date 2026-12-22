@@ -10,10 +10,19 @@ export const lookupAssets = new Set([
   '/lookup/app.mjs',
   '/lookup/node.mjs',
   '/lookup/receipt.mjs',
+  '/lookup/balance.mjs',
   '/lookup/style.css',
 ]);
 const route = /^\/(?:AELF|tDVV)(?:\/(?:tx\/[a-f0-9A-F]{64}|block\/(?:[a-f0-9A-F]{64}|[1-9]\d{0,15})))?\/?$/;
 const { nodes } = maintenanceConfig;
+function isAddressRoute(pathname: string) {
+  const match = pathname.match(
+    /^\/(AELF|tDVV|multiChain)\/address\/(?:ELF_[1-9A-HJ-NP-Za-km-z]{36,50}_(AELF|tDVV)|[1-9A-HJ-NP-Za-km-z]{36,50})\/?$/,
+  );
+  if (!match) return false;
+  const [, chain, suffix] = match;
+  return chain === 'multiChain' ? !!suffix : !suffix || chain === suffix;
+}
 const icon = ({ icon }: typeof Search) => {
   if (typeof icon === 'function') throw new Error('Expected a static Ant Design icon');
   return `<svg width="20" height="20" viewBox="${icon.attrs.viewBox}" fill="currentColor" aria-hidden="true">${icon.children?.map((child) => `<path d="${child.attrs.d}"/>`).join('')}</svg>`;
@@ -35,7 +44,7 @@ const html = `<!doctype html>
 <main>
 <section class="search"><div class="wrap">
 <h1>Blockchain Explorer</h1>
-<form role="search"><input aria-label="Transaction ID, block hash or height" type="search" autocomplete="off" spellcheck="false" placeholder="Transaction ID, block hash or height" required>
+<form role="search"><input aria-label="Address, transaction ID, block hash or height" type="search" autocomplete="off" spellcheck="false" placeholder="Address, Tx ID, block hash or height" required>
 <button id="submit" aria-label="Search" title="Search" disabled>${icon(Search)}<span>Search</span></button></form>
 <p id="feedback" role="alert" hidden></p>
 <noscript>Enable JavaScript to query public nodes. Other explorer services are temporarily unavailable.</noscript>
@@ -45,7 +54,17 @@ const html = `<!doctype html>
 <button id="refresh" title="Refresh data" aria-label="Refresh data">${icon(Refresh)}</button>
 </div></div></section>
 <div class="wrap">
-<aside>${icon(Info)}<div><strong>Partial service</strong> &nbsp; Block and transaction data comes directly from public nodes. Other services are being restored.</div></aside>
+<aside>${icon(Info)}<div><strong>Partial service</strong> &nbsp; Public nodes provide balances, blocks and transactions. Other services are being restored.</div></aside>
+<template id="address-view">
+<h2>Address balance</h2>
+<dl><dt>Address</dt><dd id="account"></dd><dt>Network</dt><dd id="chain"></dd></dl>
+<div class="balance">
+<div><label for="token">Token symbol</label>
+<form id="token-form"><input id="token" placeholder="e.g. ELF, USDT" autocomplete="off" spellcheck="false" autocapitalize="characters" required>
+<button>Query</button></form></div>
+<div><span>Current balance</span><div id="amount"></div></div>
+</div>
+</template>
 <section id="result" aria-live="polite">Connecting to the node...</section>
 </div></main>
 <footer class="wrap"><span>aelfscan</span><span id="source"></span></footer>
@@ -56,7 +75,7 @@ export function lookupResponse(request: NextRequest) {
   const height = pathname.match(/\/block\/(\d{16})\/?$/)?.[1];
   if (
     (height && !Number.isSafeInteger(Number(height))) ||
-    (pathname !== '/' && !route.test(pathname)) ||
+    (pathname !== '/' && !route.test(pathname) && !isAddressRoute(pathname)) ||
     !['GET', 'HEAD'].includes(request.method) ||
     request.headers.has('rsc') ||
     request.headers.has('next-router-prefetch')

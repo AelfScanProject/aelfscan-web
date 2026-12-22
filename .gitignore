@@ -10,6 +10,7 @@
 /.test-build/
 /src/maintenance/events.cjs
 /public/lookup/receipt.mjs
+/public/lookup/balance.mjs
 
 # next.js
 /.next/

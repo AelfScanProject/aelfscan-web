@@ -52,11 +52,15 @@ try {
     '/AELF/tx/' + 'a'.repeat(64),
     '/tDVV/block/123',
     '/AELF/block/' + 'b'.repeat(64),
+    '/AELF/address/2qp8rwnL7hHgrPdtfTDgiTEYL1CRFhaZ9MzfdKU25stoWa2xaP',
+    '/tDVV/address/ELF_2qp8rwnL7hHgrPdtfTDgiTEYL1CRFhaZ9MzfdKU25stoWa2xaP_tDVV',
+    '/multiChain/address/ELF_2qp8rwnL7hHgrPdtfTDgiTEYL1CRFhaZ9MzfdKU25stoWa2xaP_AELF',
   ])
     await verifyPage(path, {}, lookup);
   await verifyPage('/', { method: 'HEAD' }, lookup);
   for (const path of [
     '/tDVV/address/sample-address',
+    '/AELF/address/ELF_2qp8rwnL7hHgrPdtfTDgiTEYL1CRFhaZ9MzfdKU25stoWa2xaP_tDVV',
     '/AELF/tx/sample-hash?tab=logs',
     '/AELF/token/token.with.dots',
     '/nft',
@@ -77,6 +81,7 @@ try {
         '/lookup/app.mjs',
         '/lookup/node.mjs',
         '/lookup/receipt.mjs',
+        '/lookup/balance.mjs',
         '/lookup/style.css',
         '/image/mianChainLogo.svg',
         '/image/dappChainLogo.svg',

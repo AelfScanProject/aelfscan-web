@@ -11,7 +11,6 @@ pbjs.main(
     '-w',
     'commonjs',
     '--no-create',
-    '--no-encode',
     '--no-verify',
     '--no-convert',
     '--no-delimited',
@@ -25,12 +24,12 @@ pbjs.main(
       {
         mode: 'production',
         optimization: { minimize: false },
-        entry: './src/maintenance/receipt.mjs',
+        entry: { receipt: './src/maintenance/receipt.mjs', balance: './src/maintenance/balance.mjs' },
         experiments: { outputModule: true },
         resolve: { fallback: { buffer: require.resolve('buffer/') } },
         output: {
           path: path.resolve('public/lookup'),
-          filename: 'receipt.mjs',
+          filename: '[name].mjs',
           module: true,
           library: { type: 'module' },
         },

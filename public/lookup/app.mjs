@@ -2,9 +2,14 @@ import { createNode, parseQuery } from './node.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const result = $('#result'),
-  input = $('input'),
+  input = $('input[type="search"]'),
   feedback = $('#feedback');
-const network = location.pathname.split('/')[1] || (location.hostname === 'tdvv-explorer.aelf.io' ? 'tDVV' : 'AELF');
+const routeChain = location.pathname.split('/')[1];
+const network =
+  routeChain === 'multiChain'
+    ? route().chain
+    : routeChain || (location.hostname === 'tdvv-explorer.aelf.io' ? 'tDVV' : 'AELF');
+const networks = Array.from(document.querySelectorAll('nav a[data-node]'), (a) => [a, a.pathname]);
 const tab = document.querySelector('nav a[href="/' + network + '"]');
 tab.setAttribute('aria-current', 'page');
 const node = createNode(network, tab.dataset.node);
@@ -23,6 +28,9 @@ function link(type, value) {
   const a = element('a', value);
   a.href = path(type, value);
   return a;
+}
+function addressLink(value) {
+  return typeof value === 'string' && /^[1-9A-HJ-NP-Za-km-z]{36,50}$/.test(value) ? link('address', value) : value;
 }
 function row(label, value) {
   const dd = element('dd');
@@ -71,8 +79,8 @@ function showTransfer(info, formatAmount, requested = false) {
   const list = element('dl', null, 'transfer');
   list.append(
     ...row(requested ? 'Requested amount' : 'Amount', element('strong', formatAmount(info, network))),
-    ...row('Sender', info.from),
-    ...row('Recipient', info.to),
+    ...row('Sender', addressLink(info.from)),
+    ...row('Recipient', addressLink(info.to)),
   );
   if (info.memo) list.append(...row('Memo', element('bdi', info.memo)));
   return list;
@@ -97,7 +105,10 @@ async function showFunds(tx, section) {
     const costs = element('dl');
     if (!fees.length) costs.append(...row('Transaction fee', 'No verified fee event in this receipt'));
     for (const fee of fees)
-      costs.append(...row('Transaction fee', formatAmount(fee, network)), ...row('Fee payer', fee.payer ?? 'Unknown'));
+      costs.append(
+        ...row('Transaction fee', formatAmount(fee, network)),
+        ...row('Fee payer', addressLink(fee.payer) ?? 'Unknown'),
+      );
     section.append(costs);
   } catch (error) {
     console.warn('[receipt]', network, error.name);
@@ -125,8 +136,8 @@ function showReceipt(tx, block, finality) {
     );
   if (tx.Transaction)
     dl.append(
-      ...row('Caller', tx.Transaction.From),
-      ...row('Contract address', tx.Transaction.To),
+      ...row('Caller', addressLink(tx.Transaction.From)),
+      ...row('Contract address', addressLink(tx.Transaction.To)),
       ...row('Method', tx.Transaction.MethodName),
     );
   const funds = element('section', 'Reading receipt...');
@@ -155,6 +166,24 @@ function route() {
 
 let current;
 let retryQuery;
+function addressView(query) {
+  if ($('#account')?.textContent !== query.value) {
+    result.replaceChildren($('#address-view').content.cloneNode(true));
+    $('#account').textContent = query.value;
+    $('#chain').textContent = network;
+    $('#token-form').onsubmit = (event) => {
+      event.preventDefault();
+      retryQuery = { ...query, symbol: $('#token').value.trim().toUpperCase() };
+      run(retryQuery);
+    };
+  }
+  $('#token').value = query.symbol ?? 'ELF';
+  const amount = $('#amount');
+  amount.textContent = 'Checking balance...';
+  document.title = 'Address balance | ' + network + ' | aelfscan';
+  return amount;
+}
+
 async function run(query, push = false) {
   current?.abort();
   current = new AbortController();
@@ -163,12 +192,35 @@ async function run(query, push = false) {
   $('#refresh').disabled = true;
   stat('#latest');
   stat('#lib');
-  result.textContent = 'Loading ' + network + ' data...';
+  const address = query?.kind === 'address';
+  for (const [a, base] of networks) a.href = base;
+  let amount;
+  if (!address || $('#account')?.textContent !== query.value) result.textContent = 'Loading ' + network + ' data...';
   try {
+    if (address) {
+      const { checkedAddress } = await import('./balance.mjs');
+      if (signal.aborted) return;
+      checkedAddress(query.value);
+      if (query.chain && query.chain !== network) {
+        location.assign('/' + query.chain + '/address/' + query.value);
+        return;
+      }
+      const url = path('address', query.value);
+      for (const [a, base] of networks) a.href = base + '/address/' + query.value;
+      if (push && location.pathname !== url) history.pushState(null, '', url);
+      input.value = query.value;
+      amount = addressView(query);
+    }
     const state = await node.status(signal);
     if (signal.aborted) return;
     stat('#latest', state.BestChainHeight);
     stat('#lib', state.LastIrreversibleBlockHeight);
+    if (address) {
+      const balance = await node.balance(query.value, query.symbol, signal);
+      if (!signal.aborted)
+        amount.replaceChildren(element('strong', balance.display), element('small', 'Decimals: ' + balance.decimals));
+      return;
+    }
     const { block, receipt, finality } = await node.lookup(
       query || parseQuery(String(state.LastIrreversibleBlockHeight)),
       state,
@@ -186,6 +238,11 @@ async function run(query, push = false) {
     document.title = result.querySelector('h2').textContent + ' | ' + network + ' | aelfscan';
   } catch (error) {
     if (signal.aborted) return;
+    console.warn('[node-lookup]', network, error.message);
+    if (amount) {
+      amount.replaceChildren(element('span', error.message, 'failure'));
+      return;
+    }
     const retry = element('button', 'Retry');
     if (push && location.pathname !== '/' + network) history.pushState(null, '', '/' + network);
     document.title = 'Query unavailable | ' + network + ' | aelfscan';
@@ -199,12 +256,11 @@ async function run(query, push = false) {
       element('p', error.message),
       retry,
     );
-    console.warn('[node-lookup]', network, error.message);
   } finally {
     if (!signal.aborted) $('#refresh').disabled = false;
   }
 }
-$('form').onsubmit = (event) => {
+$('form[role="search"]').onsubmit = (event) => {
   event.preventDefault();
   try {
     retryQuery = parseQuery(input.value);

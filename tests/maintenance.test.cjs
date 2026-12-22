@@ -13,6 +13,9 @@ test('only supported HTML pages serve isolated node lookup during recovery', asy
     '/AELF/tx/' + 'a'.repeat(64),
     '/tDVV/block/123',
     '/AELF/block/' + 'b'.repeat(64),
+    '/AELF/address/2qp8rwnL7hHgrPdtfTDgiTEYL1CRFhaZ9MzfdKU25stoWa2xaP',
+    '/tDVV/address/ELF_2qp8rwnL7hHgrPdtfTDgiTEYL1CRFhaZ9MzfdKU25stoWa2xaP_tDVV',
+    '/multiChain/address/ELF_2qp8rwnL7hHgrPdtfTDgiTEYL1CRFhaZ9MzfdKU25stoWa2xaP_AELF',
   ]) {
     const response = middleware(request(path));
     assert.equal(response.status, 200, path);
@@ -27,6 +30,10 @@ test('only supported HTML pages serve isolated node lookup during recovery', asy
   }
   assert.equal(await middleware(request('/', { method: 'HEAD' })).text(), '');
   assert.equal(middleware(request('/AELF/block/9007199254740992')).status, 503);
+  assert.equal(
+    middleware(request('/AELF/address/ELF_2qp8rwnL7hHgrPdtfTDgiTEYL1CRFhaZ9MzfdKU25stoWa2xaP_tDVV')).status,
+    503,
+  );
   for (const path of ['/AELF/address/foo', '/tDVV/tx/bad', '/AELF/block/0', '/other/block/12', '/lookup/other.js']) {
     assert.equal(middleware(request(path)).status, 503);
   }
@@ -94,6 +101,7 @@ test('API, proxy and static asset paths keep their existing routing', () => {
     '/lookup/app.mjs',
     '/lookup/node.mjs',
     '/lookup/receipt.mjs',
+    '/lookup/balance.mjs',
     '/lookup/style.css',
     '/fonts/Geist.woff2',
     '/favicon.ico',

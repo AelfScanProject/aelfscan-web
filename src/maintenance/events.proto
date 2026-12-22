@@ -2,6 +2,18 @@ syntax = "proto3";
 
 // MultiToken event field numbers. Each Indexed item contains a partial message.
 message Address { bytes value = 1; }
+// Only fields used for the two read-only MultiToken calls.
+message ViewTransaction {
+  Address from = 1;
+  Address to = 2;
+  string method_name = 5;
+  bytes params = 6;
+  bytes signature = 10000;
+}
+message GetTokenInfoInput { string symbol = 1; }
+message TokenInfo { string symbol = 1; int32 decimals = 5; }
+message GetBalanceInput { string symbol = 1; Address owner = 2; }
+message GetBalanceOutput { string symbol = 1; Address owner = 2; int64 balance = 3; }
 message Transferred {
   Address from = 1;
   Address to = 2;

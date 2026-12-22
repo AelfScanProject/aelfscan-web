@@ -1,14 +1,8 @@
 import { Buffer } from 'buffer';
 import bs58 from 'bs58';
-import Long from 'long';
-import protobuf from 'protobufjs/minimal.js';
 import { sha256 } from '@noble/hashes/sha256';
-import events from './events.cjs';
+import { events, displayUnits } from './units.mjs';
 import { tokens } from './tokens.mjs';
-
-// Browser bundles cannot rely on protobufjs discovering optional dependencies at runtime.
-protobuf.util.Long = Long;
-protobuf.configure();
 
 function address(field) {
   if (field?.value?.length !== 32) throw new Error('Invalid address');
@@ -36,10 +30,7 @@ function decode(log) {
 export function formatAmount({ amount, symbol }, network) {
   const decimals = tokens[network]?.decimals[symbol];
   if (!Number.isInteger(decimals)) return amount + ' ' + symbol + ' (raw units)';
-  if (!decimals) return amount + ' ' + symbol;
-  const raw = amount.padStart(decimals + 1, '0');
-  const tail = raw.slice(-decimals).replace(/0+$/, '');
-  return raw.slice(0, -decimals) + (tail ? '.' + tail : '') + ' ' + symbol;
+  return displayUnits(amount, decimals) + ' ' + symbol;
 }
 
 function requestedTransfer(call, contract) {

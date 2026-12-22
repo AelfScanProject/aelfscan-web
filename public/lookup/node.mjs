@@ -5,13 +5,19 @@ const missing = () => new Error('Not found on this chain. Check the network and 
 
 export function parseQuery(raw, kind = 'auto') {
   const input = raw.trim();
+  if (kind === 'auto' || kind === 'address') {
+    const address = input.match(/^(?:ELF_([1-9A-HJ-NP-Za-km-z]{36,50})_(AELF|tDVV)|([1-9A-HJ-NP-Za-km-z]{36,50}))$/);
+    if (address)
+      return { kind: 'address', value: address[1] || address[3], ...(address[2] ? { chain: address[2] } : {}) };
+    if (kind === 'address') throw new Error('Enter a valid address.');
+  }
   const value = input.toLowerCase().replace(/^0x/, '');
   if (isHash(value)) return { kind, value };
   if (kind !== 'tx' && /^[1-9]\d*$/.test(input) && isHeight(Number(input))) return { kind: 'block', value: input };
-  throw new Error('Enter a positive block height or a 64-character hexadecimal hash.');
+  throw new Error('Enter an address, a positive block height or a 64-character hexadecimal hash.');
 }
 
-async function request(url, fetcher, signal) {
+async function request(url, fetcher, signal, rawTransaction) {
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal?.throwIfAborted();
@@ -19,6 +25,9 @@ async function request(url, fetcher, signal) {
   const timer = setTimeout(cancel, 8500);
   try {
     const response = await fetcher(url, {
+      ...(rawTransaction
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rawTransaction }) }
+        : {}),
       signal: controller.signal,
       credentials: 'omit',
       redirect: 'error',
@@ -26,6 +35,10 @@ async function request(url, fetcher, signal) {
       cache: 'no-store',
     });
     if (response.status === 429) throw new Error('The node is busy. Try again in a moment.');
+    if (rawTransaction) {
+      if (response.status !== 200) throw new Error('Balance query unavailable. Please retry.');
+      return (await response.text()).trim();
+    }
     if (!response.ok && ![400, 403, 404].includes(response.status)) throw new Error('Node unavailable. Please retry.');
     const data = await response.json();
     if (String(data?.Error?.Code) === '20001') throw missing();
@@ -116,5 +129,11 @@ export function createNode(chain, origin, fetcher = fetch) {
     const finality = block.Header.Height <= state.LastIrreversibleBlockHeight ? 'Irreversible' : 'Awaiting finality';
     return { block, receipt, finality };
   }
-  return { status, lookup };
+  async function balance(account, symbol = 'ELF', signal) {
+    const { readBalance } = await import('./balance.mjs');
+    return readBalance(chain, account, symbol, (raw) =>
+      request(origin + '/api/blockChain/executeTransaction', fetcher, signal, raw),
+    );
+  }
+  return { status, lookup, balance };
 }

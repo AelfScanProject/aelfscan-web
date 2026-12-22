@@ -2,9 +2,9 @@
 
 ## 运行模式 / Modes
 
-配置在 `src/maintenance/config.ts`，切换后需重新构建并部署。默认 `enabled=true`、`nodeLookup=true`。首页、链首页、`/{AELF|tDVV}/tx/{交易 ID}` 和 `/{AELF|tDVV}/block/{高度或哈希}` 对普通页面请求返回 200。地址、资产、NFT 及其他未开放页面保留 503 和查询入口。静态资源与 API 继续按原路径放行。
+配置在 `src/maintenance/config.ts`，切换后需重新构建并部署。默认 `enabled=true`、`nodeLookup=true`。首页、链首页、`/{AELF|tDVV}/tx/{交易 ID}`、`/{AELF|tDVV}/block/{高度或哈希}` 和 `/{AELF|tDVV}/address/{地址}` 对普通页面请求返回 200。代币详情、NFT 及其他未开放页面保留 503 和查询入口。静态资源与 API 继续按原路径放行。
 
-Configure `src/maintenance/config.ts` and rebuild and deploy after changes. With both `enabled` and `nodeLookup` true, normal requests to the home page, chain home, `/{AELF|tDVV}/tx/{ID}` and `/{AELF|tDVV}/block/{height or hash}` receive HTTP 200. Addresses, assets, NFTs and other unavailable pages retain HTTP 503 with a link to search. Static and API routes pass through.
+Configure `src/maintenance/config.ts` and rebuild and deploy after changes. With both `enabled` and `nodeLookup` true, normal requests to the home page, chain home, `/{AELF|tDVV}/tx/{ID}`, `/{AELF|tDVV}/block/{height or hash}` and `/{AELF|tDVV}/address/{address}` receive HTTP 200. Token details, NFTs and other unavailable pages retain HTTP 503 with a link to search. Static and API routes pass through.
 
 回退时优先重新部署经验证的纯维护镜像，或保持 `enabled=true` 并关闭 `nodeLookup`。纯维护页无脚本，返回 503 和 Retry-After。只有在后端数据验收后才将 `enabled` 设为 false 恢复完整应用。两种恢复期页面均禁止缓存。
 
@@ -12,13 +12,23 @@ For rollback, redeploy the verified maintenance-only image or disable `nodeLooku
 
 ## 只读查询 / Read-only lookup
 
-Middleware 直接返回独立 HTML。浏览器使用 `public/lookup` 的本地模块，仅向所选链配置的公共节点发送无凭据 GET 请求，节点可见请求的高度或哈希。页面不加载 CMS、索引服务、钱包或实时连接。首页按需读取链状态和不可逆区块，刷新按钮更新数据。单次请求 8.5 秒超时。错误以 `[node-lookup]` 和链标识记录到浏览器控制台，不记录查询值。
+Middleware 直接返回独立 HTML。浏览器使用 `public/lookup` 的本地模块，向所选链配置的公共节点发送无凭据请求。区块和交易查询使用 GET，节点可见请求的高度或哈希。页面不加载 CMS、索引服务、钱包或实时连接。首页按需读取链状态和不可逆区块，刷新按钮更新数据。单次请求 8.5 秒超时。错误以 `[node-lookup]` 和链标识记录到浏览器控制台，不记录查询值。
 
-Middleware serves independent HTML. Local modules under `public/lookup` send credential-free GET requests to the selected public node, which can see the requested height or hash. The page skips the CMS, indexer, wallet and live connections. Opening or refreshing the home page reads chain status and the last irreversible block. Each request times out after 8.5 seconds. Console errors include `[node-lookup]` and the chain ID without the query.
+Middleware serves independent HTML. Local modules under `public/lookup` send credential-free requests to the selected public node. Block and transaction queries use GET and expose the requested height or hash to that node. The page skips the CMS, indexer, wallet and live connections. Opening or refreshing the home page reads chain status and the last irreversible block. Each request times out after 8.5 seconds. Console errors include `[node-lookup]` and the chain ID without the query.
 
 数字高度直接查区块。64 位十六进制哈希先查交易，节点返回 NOTEXISTED 再查区块。交易执行结果与不可逆状态分开显示。已上链回执需与按高度查询的区块哈希及交易列表匹配。不可逆状态依据所选节点的不可逆高度，同高度额外比对哈希。节点未找到记录、超时或数据不一致无法证明交易失败。
 
 Heights resolve directly. A 64-digit hex hash resolves as a transaction first and as a block on NOTEXISTED. Execution and finality are separate. Mined receipts must match the block hash and transaction list at the reported height. Finality uses the selected node’s irreversible height with an additional hash check at that height. Missing records, timeouts and inconsistent responses do not establish execution failure.
+
+## 地址余额 / Address balance
+
+搜索裸地址时使用当前链，输入 `ELF_<地址>_<AELF|tDVV>` 时按后缀选择链。旧版 `/multiChain/address/` 链接需要带链后缀。打开地址或切换链默认查 ELF。输入代币符号后点击 Query 查询该链的当前余额。此入口不提供资产列表或历史余额。
+
+Bare addresses use the selected network. The suffix in `ELF_<address>_<AELF|tDVV>` selects the network and is required for legacy `/multiChain/address/` links. Opening an address or switching networks loads ELF. Enter a token symbol and select Query to read its current balance. Asset lists and historical balances are unavailable.
+
+浏览器仅在内存中生成临时调用身份并签名，通过 `POST /api/blockChain/executeTransaction` 只读调用 MultiToken 合约。节点可见地址和币种。查询不需要用户密钥，不广播交易。先用 `GetTokenInfo` 核对币种和精度，再核对 `GetBalance` 返回的地址与币种，按精度用字符串换算 int64。代币不存在或查询失败时显示错误。
+
+The browser signs read-only MultiToken calls with a temporary in-memory identity and sends them to `POST /api/blockChain/executeTransaction`. The node can see the address and symbol. No user key or transaction broadcast is involved. The browser verifies the symbol and decimals with `GetTokenInfo`, checks the owner and symbol in `GetBalance`, and formats the int64 using string arithmetic. Missing tokens and failed queries show an error.
 
 ## 转账与手续费 / Transfers and fees
 

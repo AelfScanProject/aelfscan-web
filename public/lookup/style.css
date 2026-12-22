@@ -186,6 +186,34 @@ aside {
   overflow-wrap: anywhere;
   min-height: 180px;
 }
+.balance {
+  display: grid;
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+  gap: 48px;
+  margin-top: 24px;
+}
+.balance label,
+.balance > div > span {
+  display: block;
+  margin-bottom: 8px;
+  color: #57657a;
+}
+#amount {
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+#amount strong {
+  font-size: 24px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  color: #124a9d;
+}
+#amount small {
+  color: #57657a;
+}
 .transfer strong {
   color: #124a9d;
   font:
@@ -328,6 +356,19 @@ footer {
   }
   dl {
     display: block;
+  }
+  .balance {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 16px;
+  }
+  .balance label,
+  .balance > div > span {
+    font-size: 13px;
+    margin-bottom: 4px;
+  }
+  #amount strong {
+    font-size: 20px;
   }
   dt {
     border: none;
